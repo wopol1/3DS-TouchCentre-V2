@@ -165,7 +165,13 @@ dotnet test companion/TouchCentre.slnx
 dotnet run --project companion/TouchCentre.App
 ```
 
-Mac app bundle (on a Mac):
+Mac app bundle (for an intel Mac):
+
+```sh
+bash companion/packaging/build-mac.sh osx-x64
+```
+
+Mac app bundle (for Apple Silicon):
 
 ```sh
 bash companion/packaging/build-mac.sh osx-arm64
