@@ -182,3 +182,5 @@ Windows standalone executable (can be cross-compiled from macOS or Windows):
 ```sh
 dotnet publish companion/TouchCentre.App/TouchCentre.App.csproj -c Release -r win-x64 --self-contained -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -o companion/dist/win-x64
 ```
+
+Co-authored-by: Gemini <noreply@google.com>
