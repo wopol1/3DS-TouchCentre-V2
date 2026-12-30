@@ -1,63 +1,100 @@
-<!-- Light, glossy and rounded, in the spirit of mid-2010s console menus. -->
+<!-- Follows macOS Light/Dark appearance; Dark mode matches the 3DS flat dark UI. -->
 <Styles xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
   <Styles.Resources>
-    <Color x:Key="SystemAccentColor">#1AAFE0</Color>
-    <Color x:Key="SystemAccentColorDark1">#1599C6</Color>
-    <Color x:Key="SystemAccentColorDark2">#1183AA</Color>
-    <Color x:Key="SystemAccentColorDark3">#0D6D8E</Color>
-    <Color x:Key="SystemAccentColorLight1">#45C1EA</Color>
-    <Color x:Key="SystemAccentColorLight2">#7BD3F1</Color>
-    <Color x:Key="SystemAccentColorLight3">#B3E6F8</Color>
-    <!-- Fluent reads button colours from these resources. -->
-    <SolidColorBrush x:Key="ButtonBackground" Color="#FFFFFF" />
-    <SolidColorBrush x:Key="ButtonBackgroundPointerOver" Color="#EFFAFE" />
-    <SolidColorBrush x:Key="ButtonBackgroundPressed" Color="#D5F1FB" />
-    <SolidColorBrush x:Key="ButtonBorderBrush" Color="#CDD5DF" />
-    <SolidColorBrush x:Key="ButtonBorderBrushPointerOver" Color="#1AAFE0" />
-    <SolidColorBrush x:Key="ButtonBorderBrushPressed" Color="#1AAFE0" />
-    <SolidColorBrush x:Key="ToggleButtonBackground" Color="#FFFFFF" />
-    <SolidColorBrush x:Key="ToggleButtonBackgroundPointerOver" Color="#EFFAFE" />
-    <SolidColorBrush x:Key="ToggleButtonBackgroundPressed" Color="#D5F1FB" />
-    <SolidColorBrush x:Key="ToggleButtonBorderBrush" Color="#CDD5DF" />
-    <SolidColorBrush x:Key="ToggleButtonBorderBrushPointerOver" Color="#1AAFE0" />
-    <CornerRadius x:Key="ControlCornerRadius">12</CornerRadius>
-    <CornerRadius x:Key="OverlayCornerRadius">14</CornerRadius>
+    <ResourceDictionary>
+      <ResourceDictionary.ThemeDictionaries>
+        <ResourceDictionary x:Key="Light">
+          <SolidColorBrush x:Key="WindowFg" Color="#454B55" />
+          <LinearGradientBrush x:Key="WindowBg" StartPoint="0%,0%" EndPoint="0%,100%">
+            <GradientStop Offset="0" Color="#F8FAFC" />
+            <GradientStop Offset="1" Color="#DCE3EB" />
+          </LinearGradientBrush>
+          <SolidColorBrush x:Key="CardBg" Color="#FFFFFF" />
+          <SolidColorBrush x:Key="BubbleBg" Color="#EAF8FD" />
+          <SolidColorBrush x:Key="BubbleBorder" Color="#8FD8F0" />
+          <SolidColorBrush x:Key="HeadingFg" Color="#1183AA" />
+          <SolidColorBrush x:Key="ProblemFg" Color="#C2610C" />
+          <SolidColorBrush x:Key="TabBg" Color="#FFFFFF" />
+          <SolidColorBrush x:Key="TabHoverBg" Color="#E4F6FD" />
+          <SolidColorBrush x:Key="SwatchBorder" Color="#CDD5DF" />
+
+          <SolidColorBrush x:Key="ButtonBackground" Color="#FFFFFF" />
+          <SolidColorBrush x:Key="ButtonBackgroundPointerOver" Color="#EFFAFE" />
+          <SolidColorBrush x:Key="ButtonBackgroundPressed" Color="#D5F1FB" />
+          <SolidColorBrush x:Key="ButtonBorderBrush" Color="#CDD5DF" />
+          <SolidColorBrush x:Key="ToggleButtonBackground" Color="#FFFFFF" />
+          <SolidColorBrush x:Key="ToggleButtonBackgroundPointerOver" Color="#EFFAFE" />
+          <SolidColorBrush x:Key="ToggleButtonBackgroundPressed" Color="#D5F1FB" />
+          <SolidColorBrush x:Key="ToggleButtonBorderBrush" Color="#CDD5DF" />
+        </ResourceDictionary>
+
+        <ResourceDictionary x:Key="Dark">
+          <SolidColorBrush x:Key="WindowFg" Color="#F1F5F9" />
+          <SolidColorBrush x:Key="WindowBg" Color="#11151C" />
+          <SolidColorBrush x:Key="CardBg" Color="#1B212C" />
+          <SolidColorBrush x:Key="BubbleBg" Color="#162836" />
+          <SolidColorBrush x:Key="BubbleBorder" Color="#1AAFE0" />
+          <SolidColorBrush x:Key="HeadingFg" Color="#45C1EA" />
+          <SolidColorBrush x:Key="ProblemFg" Color="#F59B23" />
+          <SolidColorBrush x:Key="TabBg" Color="#1B212C" />
+          <SolidColorBrush x:Key="TabHoverBg" Color="#262F3F" />
+          <SolidColorBrush x:Key="SwatchBorder" Color="#2B3445" />
+
+          <SolidColorBrush x:Key="ButtonBackground" Color="#262F3F" />
+          <SolidColorBrush x:Key="ButtonBackgroundPointerOver" Color="#2F3B4F" />
+          <SolidColorBrush x:Key="ButtonBackgroundPressed" Color="#1A3547" />
+          <SolidColorBrush x:Key="ButtonBorderBrush" Color="#374357" />
+          <SolidColorBrush x:Key="ToggleButtonBackground" Color="#262F3F" />
+          <SolidColorBrush x:Key="ToggleButtonBackgroundPointerOver" Color="#2F3B4F" />
+          <SolidColorBrush x:Key="ToggleButtonBackgroundPressed" Color="#1A3547" />
+          <SolidColorBrush x:Key="ToggleButtonBorderBrush" Color="#374357" />
+        </ResourceDictionary>
+      </ResourceDictionary.ThemeDictionaries>
+
+      <Color x:Key="SystemAccentColor">#1AAFE0</Color>
+      <Color x:Key="SystemAccentColorDark1">#1599C6</Color>
+      <Color x:Key="SystemAccentColorDark2">#1183AA</Color>
+      <Color x:Key="SystemAccentColorDark3">#0D6D8E</Color>
+      <Color x:Key="SystemAccentColorLight1">#45C1EA</Color>
+      <Color x:Key="SystemAccentColorLight2">#7BD3F1</Color>
+      <Color x:Key="SystemAccentColorLight3">#B3E6F8</Color>
+      <SolidColorBrush x:Key="ButtonBorderBrushPointerOver" Color="#1AAFE0" />
+      <SolidColorBrush x:Key="ButtonBorderBrushPressed" Color="#1AAFE0" />
+      <SolidColorBrush x:Key="ToggleButtonBorderBrushPointerOver" Color="#1AAFE0" />
+      <CornerRadius x:Key="ControlCornerRadius">12</CornerRadius>
+      <CornerRadius x:Key="OverlayCornerRadius">14</CornerRadius>
+    </ResourceDictionary>
   </Styles.Resources>
 
   <Style Selector="Window">
-    <Setter Property="Foreground" Value="#454B55" />
-    <Setter Property="Background">
-      <LinearGradientBrush StartPoint="0%,0%" EndPoint="0%,100%">
-        <GradientStop Offset="0" Color="#F8FAFC" />
-        <GradientStop Offset="1" Color="#DCE3EB" />
-      </LinearGradientBrush>
-    </Setter>
+    <Setter Property="Foreground" Value="{DynamicResource WindowFg}" />
+    <Setter Property="Background" Value="{DynamicResource WindowBg}" />
   </Style>
 
   <Style Selector="Border.card">
-    <Setter Property="Background" Value="White" />
+    <Setter Property="Background" Value="{DynamicResource CardBg}" />
     <Setter Property="CornerRadius" Value="22" />
     <Setter Property="Padding" Value="18" />
-    <Setter Property="BoxShadow" Value="0 3 14 0 #24324A66" />
+    <Setter Property="BoxShadow" Value="0 3 14 0 #24000000" />
   </Style>
 
   <Style Selector="Border.bubble">
     <Setter Property="CornerRadius" Value="18" />
     <Setter Property="Padding" Value="18,6" />
-    <Setter Property="Background" Value="#EAF8FD" />
-    <Setter Property="BorderBrush" Value="#8FD8F0" />
+    <Setter Property="Background" Value="{DynamicResource BubbleBg}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource BubbleBorder}" />
     <Setter Property="BorderThickness" Value="2" />
   </Style>
 
   <Style Selector="TextBlock.heading">
     <Setter Property="FontSize" Value="16" />
     <Setter Property="FontWeight" Value="SemiBold" />
-    <Setter Property="Foreground" Value="#1183AA" />
+    <Setter Property="Foreground" Value="{DynamicResource HeadingFg}" />
   </Style>
 
   <Style Selector="TextBlock.problem">
-    <Setter Property="Foreground" Value="#C2610C" />
+    <Setter Property="Foreground" Value="{DynamicResource ProblemFg}" />
     <Setter Property="TextWrapping" Value="Wrap" />
   </Style>
 
@@ -78,14 +115,14 @@
       <ControlTemplate>
         <Border Name="ring" CornerRadius="22" BorderThickness="4" BorderBrush="Transparent" Padding="2" Background="Transparent">
           <Panel>
-            <Border CornerRadius="16" Background="{TemplateBinding Background}" BoxShadow="0 4 7 0 #40324A66" />
+            <Border CornerRadius="16" Background="{TemplateBinding Background}" BoxShadow="0 4 7 0 #40000000" />
             <Border CornerRadius="16" BorderThickness="1" BorderBrush="#22000000">
               <Border.Background>
                 <LinearGradientBrush StartPoint="0%,0%" EndPoint="0%,100%">
-                  <GradientStop Offset="0" Color="#66FFFFFF" />
-                  <GradientStop Offset="0.48" Color="#22FFFFFF" />
+                  <GradientStop Offset="0" Color="#55FFFFFF" />
+                  <GradientStop Offset="0.48" Color="#18FFFFFF" />
                   <GradientStop Offset="0.52" Color="#00FFFFFF" />
-                  <GradientStop Offset="1" Color="#0C000000" />
+                  <GradientStop Offset="1" Color="#10000000" />
                 </LinearGradientBrush>
               </Border.Background>
             </Border>
@@ -106,8 +143,8 @@
   <Style Selector="Button.swatch">
     <Setter Property="Template">
       <ControlTemplate>
-        <Border CornerRadius="16" Background="{TemplateBinding Background}" BorderThickness="2" BorderBrush="#CDD5DF"
-                BoxShadow="0 2 3 0 #30324A66" />
+        <Border CornerRadius="16" Background="{TemplateBinding Background}" BorderThickness="2"
+                BorderBrush="{DynamicResource SwatchBorder}" BoxShadow="0 2 3 0 #30000000" />
       </ControlTemplate>
     </Setter>
   </Style>
@@ -122,12 +159,12 @@
     <Setter Property="CornerRadius" Value="18" />
   </Style>
   <Style Selector="TabItem /template/ Border#PART_LayoutRoot">
-    <Setter Property="Background" Value="White" />
+    <Setter Property="Background" Value="{DynamicResource TabBg}" />
     <Setter Property="CornerRadius" Value="18" />
-    <Setter Property="BoxShadow" Value="0 2 4 0 #26324A66" />
+    <Setter Property="BoxShadow" Value="0 2 4 0 #26000000" />
   </Style>
   <Style Selector="TabItem:pointerover /template/ Border#PART_LayoutRoot">
-    <Setter Property="Background" Value="#E4F6FD" />
+    <Setter Property="Background" Value="{DynamicResource TabHoverBg}" />
   </Style>
   <Style Selector="TabItem:selected /template/ Border#PART_LayoutRoot">
     <Setter Property="Background" Value="#1AAFE0" />

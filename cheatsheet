@@ -1,0 +1,14 @@
+cd /Users/dan/Downloads/3DS-TouchCentre-0.1.0/companion
+bash packaging/build-mac.sh osx-arm64
+rm -rf /Applications/TouchCentre.app
+cp -R dist/osx-arm64/TouchCentre.app /Applications/
+xattr -cr /Applications/TouchCentre.app
+
+make -C 3ds
+makerom -f cia -o 3ds-touchcentre.cia -elf 3ds/3ds-touchcentre.elf -rsf touchcentre.rsf -icon 3ds/3ds-touchcentre.smdh -banner banner.bin -target t -exefslogo
+
+DOTNET_ROLL_FORWARD=Major dotnet run --project TouchCentre.App
+
+cd /Users/dan/Downloads/3DS-TouchCentre-0.1.0
+make -C 3ds clean
+make -C 3ds

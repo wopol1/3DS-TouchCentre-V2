@@ -28,7 +28,7 @@ bool netInit(void)
         return false;
     }
     return true;
-}
+}   
 
 void netExit(void)
 {
@@ -75,7 +75,7 @@ void discoverySend(int fd)
     sendto(fd, query, sizeof(query) - 1, 0, (struct sockaddr *)&addr, sizeof(addr));
 }
 
-bool discoveryReceive(int fd, char *host, size_t hostSize, int *port)
+bool discoveryReceive(int fd, char *host, size_t hostSize, int *port, char *name, size_t nameSize)
 {
     char data[128];
     struct sockaddr_in from;
@@ -85,9 +85,16 @@ bool discoveryReceive(int fd, char *host, size_t hostSize, int *port)
     data[n] = '\0';
 
     int tcpPort = 0;
-    if (sscanf(data, "3DSTC!1 %d", &tcpPort) != 1 || tcpPort <= 0 || tcpPort > 65535) return false;
+    int consumed = 0;
+    if (sscanf(data, "3DSTC!1 %d %n", &tcpPort, &consumed) < 1 || tcpPort <= 0 || tcpPort > 65535)
+        return false;
+
     snprintf(host, hostSize, "%s", inet_ntoa(from.sin_addr));
     *port = tcpPort;
+    if (name && nameSize > 0) {
+        const char *pc = (consumed > 0 && data[consumed]) ? data + consumed : host;
+        snprintf(name, nameSize, "%s", pc);
+    }
     return true;
 }
 
@@ -152,16 +159,17 @@ void connClose(Connection *c)
 bool connSend(Connection *c, const char *fmt, ...)
 {
     if (c->fd < 0) return false;
-    char line[TC_LINE_MAX];
-    va_list args;
+    size_t avail = sizeof(c->out) - c->outLen;
+    if (avail < 2) return false;
+
+    va_list args;   
     va_start(args, fmt);
-    int n = vsnprintf(line, sizeof(line) - 1, fmt, args);
+    int n = vsnprintf(c->out + c->outLen, avail - 1, fmt, args);
     va_end(args);
-    if (n < 0 || n >= (int)sizeof(line) - 1) return false;
-    line[n++] = '\n';
-    if (c->outLen + n > sizeof(c->out)) return false;
-    memcpy(c->out + c->outLen, line, n);
-    c->outLen += n;
+    if (n < 0 || (size_t)n >= avail - 1) return false;
+
+    c->out[c->outLen + n] = '\n';
+    c->outLen += (size_t)n + 1;
     return true;
 }
 
@@ -173,7 +181,7 @@ bool connPump(Connection *c)
         ssize_t sent = send(c->fd, c->out, c->outLen, 0);
         if (sent > 0) {
             c->outLen -= sent;
-            memmove(c->out, c->out + sent, c->outLen);
+            if (c->outLen > 0) memmove(c->out, c->out + sent, c->outLen);
         } else if (sent < 0 && errno != EWOULDBLOCK && errno != EAGAIN) {
             return false;
         }
@@ -207,6 +215,6 @@ bool connReadLine(Connection *c, char *line, size_t size)
     memcpy(line, c->in, copy);
     line[copy] = '\0';
     c->inLen -= len + 1;
-    memmove(c->in, end + 1, c->inLen);
+    if (c->inLen > 0) memmove(c->in, end + 1, c->inLen);
     return true;
 }

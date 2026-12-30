@@ -27,7 +27,7 @@ internal sealed class App : Application
     {
         Styles.Add(new FluentTheme());
         Styles.Add(new StyleInclude(new Uri("avares://TouchCentre/")) { Source = new Uri("avares://TouchCentre/Theme.axaml") });
-        RequestedThemeVariant = ThemeVariant.Light;
+        RequestedThemeVariant = ThemeVariant.Default;
         Name = "TouchCentre";
     }
 

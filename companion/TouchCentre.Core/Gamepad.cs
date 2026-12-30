@@ -29,8 +29,9 @@ public enum PadControl
 }
 
 public readonly record struct GamepadState(
-    PadButtons Buttons, byte LeftTrigger, byte RightTrigger, short LeftX, short LeftY, short RightX, short RightY);
-
+    PadButtons Buttons, byte LeftTrigger, byte RightTrigger, short LeftX, short LeftY, short RightX, short RightY,
+    float AccelX = 0, float AccelY = 0, float AccelZ = 0,
+    float GyroPitch = 0, float GyroYaw = 0, float GyroRoll = 0);
 /// <summary>A virtual game controller.</summary>
 public interface IGamepad
 {

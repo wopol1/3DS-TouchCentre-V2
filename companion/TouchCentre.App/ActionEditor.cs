@@ -20,6 +20,8 @@ internal sealed class ActionEditor : StackPanel
         (ActionType.Macro, "Macro", "One step per line: ctrl+c, text Hello, wait 200, click left, down shift, up shift, open https://example.com"),
         (ActionType.Text, "Type text", "The text is typed exactly as written."),
         (ActionType.Open, "Open app, file or URL", "A full path, a URL or an application name."),
+        (ActionType.Command, "Run shell command", "Runs in zsh on Mac (e.g. osascript -e 'set volume output muted true')."),
+        (ActionType.ToggleTheme, "Toggle theme", "Flips TouchCentre and your 3DS between Light and Dark mode."),
     ];
 
     private readonly ComboBox _type = new() { HorizontalAlignment = HorizontalAlignment.Stretch };
@@ -80,10 +82,10 @@ internal sealed class ActionEditor : StackPanel
         _binding = binding;
         var index = Array.FindIndex(Types, t => t.Type == binding.Type);
         _type.SelectedIndex = index;
-        _value.AcceptsReturn = binding.Type is ActionType.Macro or ActionType.Text;
+        _value.AcceptsReturn = binding.Type is ActionType.Macro or ActionType.Text or ActionType.Command;
         _value.MinHeight = _value.AcceptsReturn ? 130 : 0;
         _value.Text = binding.Value;
-        _value.IsVisible = binding.Type != ActionType.None;
+        _value.IsVisible = binding.Type is not (ActionType.None or ActionType.ToggleTheme);
         _record.IsVisible = binding.Type == ActionType.Shortcut;
         _record.IsChecked = false;
         _hint.Text = Types[index].Hint;

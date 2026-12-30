@@ -20,6 +20,11 @@ for size in 16 32 128 256 512; do
 done
 iconutil -c icns "$iconset" -o "$app/Contents/Resources/icon.icns"
 # Ad-hoc signature: enough to run locally, not notarised.
-codesign --force --deep --sign - "$app"
+# Use a persistent local certificate if available so macOS keeps Accessibility permissions across rebuilds.
+sign_id="${CODESIGN_IDENTITY:-}"
+if [ -z "$sign_id" ] && security find-identity -v -p codesigning | grep -q '"TouchCentre Local"'; then
+  sign_id="TouchCentre Local"
+fi
+codesign --force --deep --sign "${sign_id:--}" "$app"
 ditto -c -k --keepParent "$app" "dist/TouchCentre-$rid.zip"
 echo "Built dist/TouchCentre-$rid.zip"

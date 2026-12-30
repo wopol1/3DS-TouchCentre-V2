@@ -5,19 +5,83 @@
 #include <string.h>
 
 #define SCREEN_W 320
-#define QUICK_H 40
 #define BAR_Y 200
 #define BAR_H 40
-#define SCROLL_X 284
 #define DECK_COLS 4
 #define DECK_ROWS 3
 #define CELL_W (SCREEN_W / DECK_COLS)
-#define GAME_TOP_H 52
-#define GAME_SIDE_W 60
+
+/* Staggered 5-row keyboard geometry (320 x 240, 48px per row) */
+#define KB_ROW_H 48
+#define KB_KEY_W 32
+
+/* Special keyboard key IDs */
+#define KB_ACT_MOD   40
+#define KB_ACT_BKSP  41
+#define KB_ACT_SYM   42
+#define KB_ACT_ACC   43
+#define KB_ACT_COMMA 44
+#define KB_ACT_SPACE 45
+#define KB_ACT_DOT   46
+#define KB_ACT_ENTER 47
 
 static C3D_RenderTarget *top;
 static C3D_RenderTarget *bottom;
 static C2D_TextBuf textBuf;
+
+/* 0: lower, 1: upper, 2: sym 1/2, 3: sym 2/2, 4: accents lower, 5: accents upper */
+static int kbPage = 0;
+static bool shiftLocked = false;
+
+/* 37 grid slots per page:
+   0..9   = Row 0 (10 keys)
+   10..19 = Row 1 (10 keys)
+   20..29 = Row 2 (9 centered keys on pages 0-1, 10 keys on pages 2-5)
+   30..36 = Row 3 middle (7 keys between Mod and Backspace) */
+static const char *const kbPages[6][37] = {
+    /* 0: ABC lowercase */
+    {
+        "1", "2", "3", "4", "5", "6", "7", "8", "9", "0",
+        "q", "w", "e", "r", "t", "y", "u", "i", "o", "p",
+        "a", "s", "d", "f", "g", "h", "j", "k", "l", NULL,
+        "z", "x", "c", "v", "b", "n", "m"
+    },
+    /* 1: ABC uppercase */
+    {
+        "1", "2", "3", "4", "5", "6", "7", "8", "9", "0",
+        "Q", "W", "E", "R", "T", "Y", "U", "I", "O", "P",
+        "A", "S", "D", "F", "G", "H", "J", "K", "L", NULL,
+        "Z", "X", "C", "V", "B", "N", "M"
+    },
+    /* 2: Symbols 1/2 + navigation */
+    {
+        "!", "@", "#", "$", "%", "^", "&", "*", "(", ")",
+        "-", "_", "=", "+", "[", "]", "{", "}", "\\", "|",
+        "`", "~", ";", ":", "'", "\"", "/", "?", "<", ">",
+        "Tab", "Esc", "←", "→", "↑", "↓", "Del"
+    },
+    /* 3: Symbols 2/2 (math, typography, extra nav) */
+    {
+        "±", "×", "÷", "≠", "≤", "≥", "≈", "∞", "√", "π",
+        "§", "¶", "•", "—", "–", "…", "«", "»", "©", "®",
+        "™", "¢", "€", "£", "¥", "°", "‰", "µ", "²", "³",
+        "Home", "End", "PgUp", "PgDn", "¼", "½", "¾"
+    },
+    /* 4: Accents lowercase */
+    {
+        "á", "é", "í", "ó", "ú", "ü", "ñ", "ç", "¿", "¡",
+        "à", "è", "ì", "ò", "ù", "â", "ê", "î", "ô", "û",
+        "ä", "ë", "ï", "ö", "ÿ", "ã", "õ", "å", "æ", "ø",
+        "œ", "ß", "€", "£", "¥", "°", "±"
+    },
+    /* 5: Accents uppercase */
+    {
+        "Á", "É", "Í", "Ó", "Ú", "Ü", "Ñ", "Ç", "¿", "¡",
+        "À", "È", "Ì", "Ò", "Ù", "Â", "Ê", "Î", "Ô", "Û",
+        "Ä", "Ë", "Ï", "Ö", "Ÿ", "Ã", "Õ", "Å", "Æ", "Ø",
+        "Œ", "ẞ", "€", "£", "¥", "°", "±"
+    }
+};
 
 bool uiInit(void)
 {
@@ -39,88 +103,193 @@ void uiExit(void)
     gfxExit();
 }
 
-/* Cell edges, so the three deck rows fill exactly BAR_Y pixels. */
 static int deckRowY(int row)
 {
     return row * BAR_Y / DECK_ROWS;
 }
 
-/* Left to right along the top of the controller screen. */
-static const int gameTop[] = { VBUTTON_LT, VBUTTON_LB, VBUTTON_GUIDE, VBUTTON_RB, VBUTTON_RT };
-static const char *gameTopNames[] = { "LT", "LB", "Guide", "RB", "RT" };
-#define GAME_TOP_COUNT 5
+const char *uiKeyboardPress(int keyId, bool *isSpecial)
+{
+    *isSpecial = false;
 
-Hit uiHitTest(View view, int x, int y)
+    if (keyId == KB_ACT_SYM) {
+        kbPage = (kbPage == 2 || kbPage == 3) ? 0 : 2;
+        shiftLocked = false;
+        return NULL;
+    }
+    if (keyId == KB_ACT_ACC) {
+        kbPage = (kbPage == 4 || kbPage == 5) ? 0 : 4;
+        shiftLocked = false;
+        return NULL;
+    }
+    if (keyId == KB_ACT_MOD) {
+        if (kbPage == 0) {
+            kbPage = 1;
+            shiftLocked = false;
+        } else if (kbPage == 1) {
+            if (!shiftLocked) shiftLocked = true;
+            else { kbPage = 0; shiftLocked = false; }
+        } else if (kbPage == 2) {
+            kbPage = 3;
+        } else if (kbPage == 3) {
+            kbPage = 2;
+        } else if (kbPage == 4) {
+            kbPage = 5;
+        } else {
+            kbPage = 4;
+        }
+        return NULL;
+    }
+    if (keyId == KB_ACT_COMMA) return ",";
+    if (keyId == KB_ACT_SPACE) return " ";
+    if (keyId == KB_ACT_DOT)   return ".";
+    if (keyId == KB_ACT_BKSP)  { *isSpecial = true; return "backspace"; }
+    if (keyId == KB_ACT_ENTER) { *isSpecial = true; return "enter"; }
+
+    if (keyId < 0 || keyId >= 37) return NULL;
+
+    /* Special navigation keys on Sym 1/2 */
+    if (kbPage == 2 && keyId >= 30 && keyId <= 36) {
+        static const char *const nav1[] = { "tab", "esc", "left", "right", "up", "down", "delete" };
+        *isSpecial = true;
+        return nav1[keyId - 30];
+    }
+    /* Special navigation keys on Sym 2/2 */
+    if (kbPage == 3 && keyId >= 30 && keyId <= 33) {
+        static const char *const nav2[] = { "home", "end", "pageup", "pagedown" };
+        *isSpecial = true;
+        return nav2[keyId - 30];
+    }
+
+    const char *ch = kbPages[kbPage][keyId];
+    if (kbPage == 1 && !shiftLocked) kbPage = 0; /* One-shot Shift */
+    return ch;
+}
+
+static Hit hitNavBar(int x)
 {
     Hit hit = { HIT_NONE, -1 };
-    if (view == VIEW_GAME) {
-        if (y >= BAR_Y) {
-            hit.kind = HIT_SWITCH_VIEW;
-            hit.id = VIEW_PAD;
-        } else if (y < GAME_TOP_H) {
-            hit.kind = HIT_BUTTON;
-            hit.id = gameTop[x * GAME_TOP_COUNT / SCREEN_W];
-        } else if (x < GAME_SIDE_W) {
-            hit.kind = HIT_BUTTON;
-            hit.id = VBUTTON_L3;
-        } else if (x >= SCREEN_W - GAME_SIDE_W) {
-            hit.kind = HIT_BUTTON;
-            hit.id = VBUTTON_R3;
-        } else {
-            hit.kind = HIT_STICK;
-        }
-        return hit;
-    }
-
-    if (view == VIEW_DECK) {
-        if (y >= BAR_Y) {
-            hit.kind = HIT_SWITCH_VIEW;
-            hit.id = x < SCREEN_W / 2 ? VIEW_PAD : VIEW_GAME;
-        } else {
-            int row = y * DECK_ROWS / BAR_Y;
-            hit.kind = HIT_BUTTON;
-            hit.id = row * DECK_COLS + x / CELL_W;
-        }
-        return hit;
-    }
-
-    if (y < QUICK_H) {
-        hit.kind = HIT_BUTTON;
-        hit.id = x / CELL_W;
-    } else if (y >= BAR_Y) {
-        if (x < 130) {
-            hit.kind = HIT_BUTTON;
-            hit.id = VBUTTON_LEFT_CLICK;
-        } else if (x >= 190) {
-            hit.kind = HIT_BUTTON;
-            hit.id = VBUTTON_RIGHT_CLICK;
-        } else {
-            hit.kind = HIT_SWITCH_VIEW;
-            hit.id = VIEW_DECK;
-        }
+    if (x < 64) {
+        hit.kind = HIT_SWITCH_VIEW;
+        hit.id = VIEW_DECK;
+    } else if (x < 128) {
+        hit.kind = HIT_SWITCH_VIEW;
+        hit.id = VIEW_KEYBOARD;
+    } else if (x < 192) {
+        hit.kind = HIT_SWITCH_VIEW;
+        hit.id = VIEW_GAME;
+    } else if (x < 256) {
+        hit.kind = HIT_DISCONNECT;
     } else {
-        hit.kind = x >= SCROLL_X ? HIT_SCROLL : HIT_PAD;
+        hit.kind = HIT_SLEEP;
     }
     return hit;
 }
 
-/* ----- Look: light, glossy and rounded ----- */
+Hit uiHitTest(View view, int x, int y)
+{
+    Hit hit = { HIT_NONE, -1 };
+
+    if (view == VIEW_GAME) {
+        if (y >= BAR_Y) return hitNavBar(x);
+        if (y < 136) {
+            hit.kind = HIT_BUTTON;
+            hit.id = x < SCREEN_W / 2 ? VBUTTON_L3 : VBUTTON_R3;
+        } else {
+            hit.kind = HIT_BUTTON;
+            hit.id = VBUTTON_GUIDE;
+        }
+        return hit;
+    }
+
+    if (view == VIEW_KEYBOARD) {
+        int row = y / KB_ROW_H;
+        if (row >= 4) {
+            if (x < 44)       { hit.kind = HIT_KEY; hit.id = KB_ACT_SYM; }
+            else if (x < 84)  { hit.kind = HIT_KEY; hit.id = KB_ACT_ACC; }
+            else if (x < 110) { hit.kind = HIT_KEY; hit.id = KB_ACT_COMMA; }
+            else if (x < 206) { hit.kind = HIT_KEY; hit.id = KB_ACT_SPACE; }
+            else if (x < 232) { hit.kind = HIT_KEY; hit.id = KB_ACT_DOT; }
+            else if (x < 276) { hit.kind = HIT_KEY; hit.id = KB_ACT_ENTER; }
+            else              { hit.kind = HIT_SWITCH_VIEW; hit.id = VIEW_DECK; }
+        } else if (row == 3) {
+            hit.kind = HIT_KEY;
+            if (x < 48)       hit.id = KB_ACT_MOD;
+            else if (x >= 272) hit.id = KB_ACT_BKSP;
+            else              hit.id = 30 + (x - 48) / KB_KEY_W;
+        } else if (row == 2 && kbPage <= 1) {
+            int col = (x - 16) / KB_KEY_W;
+            if (col < 0) col = 0;
+            if (col > 8) col = 8;
+            hit.kind = HIT_KEY;
+            hit.id = 20 + col;
+        } else {
+            int col = x / KB_KEY_W;
+            if (col > 9) col = 9;
+            hit.kind = HIT_KEY;
+            hit.id = row * 10 + col;
+        }
+        return hit;
+    }
+
+    /* VIEW_DECK (default) */
+    if (y >= BAR_Y) return hitNavBar(x);
+    int row = y * DECK_ROWS / BAR_Y;
+    hit.kind = HIT_BUTTON;
+    hit.id = row * DECK_COLS + x / CELL_W;
+    return hit;
+}
+
 
 #define RGB(hex) C2D_Color32(((hex) >> 16) & 0xFF, ((hex) >> 8) & 0xFF, (hex) & 0xFF, 0xFF)
 
-#define INK 0x454B55
-#define MUTED 0x858D99
-#define ACCENT 0x1AAFE0
-#define ACCENT_SOFT 0xCDEFFA
-#define SHADOW 0xBCC5D1
-#define EDGE 0xCDD5DF
-#define PANEL 0xFFFFFF
-#define SKY_TOP 0xF8FAFC
-#define SKY_BOTTOM 0xDAE2EB
+typedef struct {
+    unsigned int bg, bar, surface, surfaceHi, border, ink, muted;
+} Theme;
 
-/* Shapes share one depth and are drawn back to front; text sits above them. */
+static const Theme DARK_THEME = {
+    .bg        = 0x11151C,
+    .bar       = 0x0D1017,
+    .surface   = 0x1B212C,
+    .surfaceHi = 0x262F3F,
+    .border    = 0x2B3445,
+    .ink       = 0xF1F5F9,
+    .muted     = 0x8B98AB,
+};
+
+static const Theme LIGHT_THEME = {
+    .bg        = 0xE2E8F0,
+    .bar       = 0xF8FAFC,
+    .surface   = 0xFFFFFF,
+    .surfaceHi = 0xE4F6FD,
+    .border    = 0xCBD5E1,
+    .ink       = 0x334155,
+    .muted     = 0x64748B,
+};
+
+static const Theme *T = &DARK_THEME;
+
+void uiSetTheme(bool dark)
+{
+    T = dark ? &DARK_THEME : &LIGHT_THEME;
+}
+
+#define BG_DARK     (T->bg)
+#define BAR_BG      (T->bar)
+#define SURFACE     (T->surface)
+#define SURFACE_HI  (T->surfaceHi)
+#define BORDER      (T->border)
+#define INK         (T->ink)
+#define MUTED       (T->muted)
+#define ACCENT      0x00B4D8
+#define SHIFT_BLUE  0x2563EB
+#define ORANGE      0xE59019
+#define GREEN       0x22B573
+#define RED_DOT     0xEF4444
+
 #define SHAPE_Z 0.4f
-#define TEXT_Z 0.5f
+#define TEXT_Z  0.5f
+#define ICON_Z  0.55f
 
 static void roundRect(float x, float y, float w, float h, float r, u32 color)
 {
@@ -134,14 +303,6 @@ static void roundRect(float x, float y, float w, float h, float r, u32 color)
     C2D_DrawCircleSolid(x + w - r, y + h - r, SHAPE_Z, r, color);
 }
 
-/* A raised white (or coloured) surface with a drop shadow and a thin edge. */
-static void surface(float x, float y, float w, float h, float r, u32 edge, u32 face)
-{
-    roundRect(x, y + 3, w, h, r, RGB(SHADOW));
-    roundRect(x, y, w, h, r, edge);
-    roundRect(x + 1, y + 1, w - 2, h - 2, r - 1, face);
-}
-
 static float textWidth(const char *text, float scale, C2D_Text *parsed)
 {
     float width = 0, height = 0;
@@ -151,7 +312,6 @@ static float textWidth(const char *text, float scale, C2D_Text *parsed)
     return width;
 }
 
-/* Centred on cx, squeezed horizontally if wider than maxWidth. */
 static void drawText(const char *text, float cx, float y, float scale, u32 color, float maxWidth)
 {
     C2D_Text t;
@@ -161,144 +321,190 @@ static void drawText(const char *text, float cx, float y, float scale, u32 color
     C2D_DrawText(&t, C2D_WithColor, cx - shown / 2, y, TEXT_Z, sx, scale, color);
 }
 
-static unsigned int mix(unsigned int a, unsigned int b, int percentB)
+/* Flat dark tile with optional top accent bar (pass 0 for no accent bar, NULL for icon-only). */
+static void drawTile(float x, float y, float w, float h, const char *label,
+                     unsigned int fill, unsigned int accentBar, float textScale, bool pressed)
 {
-    unsigned int result = 0;
-    for (int shift = 0; shift <= 16; shift += 8) {
-        int ca = (a >> shift) & 0xFF, cb = (b >> shift) & 0xFF;
-        result |= (unsigned int)((ca * (100 - percentB) + cb * percentB) / 100) << shift;
+    float left = x + 2.5f, top_ = y + 2.5f, width = w - 5.0f, height = h - 5.0f;
+    float r = 6.5f;
+
+    unsigned int borderCol = pressed ? ACCENT : BORDER;
+    unsigned int faceCol = pressed && fill == SURFACE ? SURFACE_HI : fill;
+
+    roundRect(left, top_, width, height, r, RGB(borderCol));
+    roundRect(left + 1, top_ + 1, width - 2, height - 2, r - 1, RGB(faceCol));
+
+    if (accentBar && accentBar != 0xFFFFFF) {
+        roundRect(left + 5, top_ + 2, width - 10, 3, 1.5f, RGB(accentBar));
     }
-    return result;
-}
 
-/* A glossy tile filling the cell (x, y, w, h), leaving room for its shadow. */
-static void drawKey(float x, float y, float w, float h, const char *label, unsigned int rgb, bool pressed)
-{
-    float left = x + 3, top_ = y + 3, width = w - 6, height = h - 8;
-    float r = height / 2 < 10 ? height / 2 : 10;
-
-    /* Pressed tiles sink and get a blue halo. */
-    if (pressed) {
-        top_ += 2;
-        roundRect(left - 3, top_ - 3, width + 6, height + 6, r + 3, RGB(ACCENT));
+    if (label && label[0]) {
+    unsigned int textCol;
+    if (fill == SURFACE || fill == SURFACE_HI) {
+        textCol = INK;
     } else {
-        roundRect(left, top_ + 3, width, height, r, RGB(SHADOW));
+        unsigned int r = (fill >> 16) & 0xFF;
+        unsigned int g = (fill >> 8) & 0xFF;
+        unsigned int b = fill & 0xFF;
+        textCol = (r * 299 + g * 587 + b * 114 > 175000) ? 0x1E293B : 0xFFFFFF;
     }
-
-    bool white = rgb == PANEL;
-    unsigned int base = white ? 0xEEF1F5 : rgb;
-    unsigned int shine = white ? PANEL : mix(rgb, PANEL, 32);
-    roundRect(left, top_, width, height, r, RGB(mix(rgb, 0x5A6675, white ? 28 : 18)));
-    roundRect(left + 1, top_ + 1, width - 2, height - 2, r - 1, RGB(base));
-    roundRect(left + 2, top_ + 2, width - 4, height * 0.48f, r - 2, RGB(shine));
-
-    /* Dark text on pale tiles, white on strong colours. */
-    int luma = ((rgb >> 16) & 0xFF) * 299 + ((rgb >> 8) & 0xFF) * 587 + (rgb & 0xFF) * 114;
-    drawText(label, left + width / 2, top_ + height / 2 - 8, 0.5f, RGB(luma > 175000 ? INK : PANEL), width - 8);
+    drawText(label, left + width / 2, top_ + height / 2 - textScale * 15, textScale, RGB(textCol), width - 6);
+}
 }
 
-static void background(float width, float height)
+/* Vector icons for Shift, Backspace, and Enter */
+static void drawShiftIcon(float cx, float cy, u32 color, bool locked)
 {
-    C2D_DrawRectangle(0, 0, SHAPE_Z, width, height, RGB(SKY_TOP), RGB(SKY_TOP), RGB(SKY_BOTTOM), RGB(SKY_BOTTOM));
+    float offset = locked ? -1.5f : 0.0f;
+    C2D_DrawTriangle(cx, cy - 8 + offset, color,
+                     cx - 7, cy - 1 + offset, color,
+                     cx + 7, cy - 1 + offset, color, TEXT_Z);
+    C2D_DrawRectSolid(cx - 3, cy - 1 + offset, TEXT_Z, 6, 7, color);
+    if (locked) {
+        C2D_DrawRectSolid(cx - 6, cy + 7.5f, TEXT_Z, 12, 2, color);
+    }
 }
 
-/* The white shelf along the bottom of the touchscreen. */
-static void shelf(void)
+static void drawBkspIcon(float cx, float cy, u32 color, u32 bg)
 {
-    C2D_DrawRectSolid(0, BAR_Y, SHAPE_Z, SCREEN_W, BAR_H, RGB(PANEL));
-    C2D_DrawRectSolid(0, BAR_Y, SHAPE_Z, SCREEN_W, 1, RGB(EDGE));
+    C2D_DrawTriangle(cx - 9, cy, color,
+                     cx - 3, cy - 6, color,
+                     cx - 3, cy + 6, color, TEXT_Z);
+    C2D_DrawRectSolid(cx - 3, cy - 6, TEXT_Z, 12, 12, color);
+    C2D_DrawLine(cx + 0.5f, cy - 2.5f, bg, cx + 5.5f, cy + 2.5f, bg, 2.0f, ICON_Z);
+    C2D_DrawLine(cx + 5.5f, cy - 2.5f, bg, cx + 0.5f, cy + 2.5f, bg, 2.0f, ICON_Z);
+}
+
+static void drawEnterIcon(float cx, float cy, u32 color)
+{
+    /* Bent return arrow (↵) */
+    C2D_DrawRectSolid(cx + 5, cy - 6, TEXT_Z, 2.5f, 9, color);
+    C2D_DrawRectSolid(cx - 4, cy + 1, TEXT_Z, 11.5f, 2.5f, color);
+    C2D_DrawTriangle(cx - 8, cy + 2.25f, color,
+                     cx - 2, cy - 2.5f, color,
+                     cx - 2, cy + 7.0f, color, TEXT_Z);
+}
+
+static void drawNavBar(View active)
+{
+    C2D_DrawRectSolid(0, BAR_Y, SHAPE_Z, SCREEN_W, BAR_H, RGB(BAR_BG));
+    C2D_DrawRectSolid(0, BAR_Y, SHAPE_Z, SCREEN_W, 1, RGB(BORDER));
+
+    drawTile(0,   BAR_Y, 64, BAR_H, "Deck",   active == VIEW_DECK ? ACCENT : SURFACE, 0, 0.45f, false);
+    drawTile(64,  BAR_Y, 64, BAR_H, "Keys",   active == VIEW_KEYBOARD ? ACCENT : SURFACE, 0, 0.45f, false);
+    drawTile(128, BAR_Y, 64, BAR_H, "Pad",    active == VIEW_GAME ? ACCENT : SURFACE, 0, 0.45f, false);
+    drawTile(192, BAR_Y, 64, BAR_H, "Switch", SURFACE, 0, 0.45f, false);
+    drawTile(256, BAR_Y, 64, BAR_H, "Sleep",  SURFACE, 0, 0.45f, false);
+    C2D_DrawCircleSolid(311, BAR_Y + 9, SHAPE_Z, 2.5f, RGB(RED_DOT));
+}
+
+static void drawDeck(const DeckButton *deck, int pressedId)
+{
+    for (int i = 0; i < DECK_BUTTONS; i++) {
+        int row = i / DECK_COLS, col = i % DECK_COLS;
+        unsigned int fill = (deck[i].rgb && deck[i].rgb != 0xFFFFFF) ? deck[i].rgb : SURFACE;
+        drawTile(col * CELL_W, deckRowY(row), CELL_W, deckRowY(row + 1) - deckRowY(row),
+                 deck[i].label, fill, 0, 0.48f, pressedId == i);
+    }
+    drawNavBar(VIEW_DECK);
 }
 
 static void drawGame(int pressedId)
 {
-    for (int i = 0; i < GAME_TOP_COUNT; i++)
-        drawKey(i * SCREEN_W / GAME_TOP_COUNT, 0, SCREEN_W / GAME_TOP_COUNT, GAME_TOP_H,
-                gameTopNames[i], gameTop[i] == VBUTTON_GUIDE ? ACCENT : PANEL, pressedId == gameTop[i]);
-
-    drawKey(0, GAME_TOP_H, GAME_SIDE_W, BAR_Y - GAME_TOP_H, "L3", PANEL, pressedId == VBUTTON_L3);
-    drawKey(SCREEN_W - GAME_SIDE_W, GAME_TOP_H, GAME_SIDE_W, BAR_Y - GAME_TOP_H, "R3", PANEL,
-            pressedId == VBUTTON_R3);
-
-    surface(GAME_SIDE_W + 4, GAME_TOP_H + 3, SCREEN_W - 2 * GAME_SIDE_W - 8, BAR_Y - GAME_TOP_H - 9, 14,
-            RGB(EDGE), RGB(PANEL));
-    float cx = SCREEN_W / 2, cy = (GAME_TOP_H + BAR_Y) / 2;
-    C2D_DrawCircleSolid(cx, cy, SHAPE_Z, 55, RGB(ACCENT_SOFT));
-    C2D_DrawCircleSolid(cx, cy, SHAPE_Z, 50, RGB(0xF4F8FB));
-    C2D_DrawCircleSolid(cx, cy + 3, SHAPE_Z, 25, RGB(SHADOW));
-    C2D_DrawCircleSolid(cx, cy, SHAPE_Z, 25, RGB(ACCENT));
-    C2D_DrawCircleSolid(cx, cy - 6, SHAPE_Z, 15, RGB(0x5CCBEE));
-    drawText("Right stick", cx, cy + 34, 0.4f, RGB(MUTED), 120);
-
-    shelf();
-    drawKey(40, BAR_Y, SCREEN_W - 80, BAR_H, "Exit controller mode", PANEL, false);
+    drawTile(3,   3, 154, 130, "L3",    SURFACE, 0, 0.8f,  pressedId == VBUTTON_L3);
+    drawTile(163, 3, 154, 130, "R3",    SURFACE, 0, 0.8f,  pressedId == VBUTTON_R3);
+    drawTile(3, 136, 314,  60, "Guide", ACCENT,  0, 0.65f, pressedId == VBUTTON_GUIDE);
+    drawNavBar(VIEW_GAME);
 }
 
-static void drawPad(const DeckButton *deck, int pressedId)
+static void drawKeyboard(int pressedId)
 {
-    for (int i = 0; i < DECK_COLS; i++)
-        drawKey(i * CELL_W, 0, CELL_W, QUICK_H, deck[i].label, deck[i].rgb, pressedId == i);
+    /* Row 0 & Row 1 (10 keys each) */
+    for (int row = 0; row < 2; row++) {
+        for (int col = 0; col < 10; col++) {
+            int id = row * 10 + col;
+            drawTile(col * KB_KEY_W, row * KB_ROW_H, KB_KEY_W, KB_ROW_H,
+                     kbPages[kbPage][id], SURFACE, 0, 0.54f, pressedId == id);
+        }
+    }
 
-    surface(4, QUICK_H + 3, SCROLL_X - 8, BAR_Y - QUICK_H - 9, 14, RGB(0x9ADBF2), RGB(PANEL));
-    for (int y = QUICK_H + 26; y < BAR_Y - 16; y += 24)
-        for (int x = 28; x < SCROLL_X - 20; x += 25)
-            C2D_DrawCircleSolid(x, y, SHAPE_Z, 1.5f, RGB(0xDCE5EC));
+    /* Row 2 (9 centered keys on ABC, 10 keys on Sym/Accents) */
+    int r2Count = (kbPage <= 1) ? 9 : 10;
+    float r2Offset = (kbPage <= 1) ? 16.0f : 0.0f;
+    for (int col = 0; col < r2Count; col++) {
+        int id = 20 + col;
+        drawTile(r2Offset + col * KB_KEY_W, 2 * KB_ROW_H, KB_KEY_W, KB_ROW_H,
+                 kbPages[kbPage][id], SURFACE, 0, 0.54f, pressedId == id);
+    }
 
-    /* Scroll strip: a recessed track with arrows and grip lines. */
-    float sx = SCROLL_X + 3, sw = SCREEN_W - SCROLL_X - 6, mid = sx + sw / 2;
-    roundRect(sx, QUICK_H + 3, sw, BAR_Y - QUICK_H - 6, sw / 2, RGB(EDGE));
-    roundRect(sx + 1, QUICK_H + 4, sw - 2, BAR_Y - QUICK_H - 8, sw / 2 - 1, RGB(0xE9EEF3));
-    C2D_DrawTriangle(mid, QUICK_H + 13, RGB(ACCENT), mid - 7, QUICK_H + 23, RGB(ACCENT),
-                     mid + 7, QUICK_H + 23, RGB(ACCENT), SHAPE_Z);
-    C2D_DrawTriangle(mid, BAR_Y - 13, RGB(ACCENT), mid - 7, BAR_Y - 23, RGB(ACCENT),
-                     mid + 7, BAR_Y - 23, RGB(ACCENT), SHAPE_Z);
-    for (int y = (QUICK_H + BAR_Y) / 2 - 10; y <= (QUICK_H + BAR_Y) / 2 + 10; y += 10)
-        roundRect(mid - 7, y - 1, 14, 3, 1, RGB(SHADOW));
+    /* Row 3: Left Mod key (48px) */
+    float r3y = 3 * KB_ROW_H;
+    if (kbPage == 2 || kbPage == 3) {
+        drawTile(0, r3y, 48, KB_ROW_H, kbPage == 2 ? "1/2" : "2/2",
+                 SHIFT_BLUE, 0, 0.48f, pressedId == KB_ACT_MOD);
+    } else {
+        unsigned int modCol = SURFACE_HI;
+        if (kbPage == 1) modCol = shiftLocked ? ACCENT : SHIFT_BLUE;
+        else if (kbPage == 5) modCol = SHIFT_BLUE;
+        drawTile(0, r3y, 48, KB_ROW_H, NULL, modCol, 0, 0.5f, pressedId == KB_ACT_MOD);
+        drawShiftIcon(24, r3y + KB_ROW_H / 2, RGB(modCol == SURFACE_HI ? INK : 0xFFFFFF), kbPage == 1 && shiftLocked);
+    }
 
-    shelf();
-    drawKey(0, BAR_Y, 130, BAR_H, "Left click", PANEL, pressedId == VBUTTON_LEFT_CLICK);
-    drawKey(130, BAR_Y, 60, BAR_H, "Deck", ACCENT, false);
-    drawKey(190, BAR_Y, 130, BAR_H, "Right click", PANEL, pressedId == VBUTTON_RIGHT_CLICK);
+    /* Row 3: Middle 7 keys */
+    for (int col = 0; col < 7; col++) {
+        int id = 30 + col;
+        bool isNav = (kbPage == 2) || (kbPage == 3 && col < 4);
+        drawTile(48 + col * KB_KEY_W, r3y, KB_KEY_W, KB_ROW_H,
+                 kbPages[kbPage][id], isNav ? SURFACE_HI : SURFACE, 0,
+                 isNav ? 0.42f : 0.54f, pressedId == id);
+    }
+
+    /* Row 3: Right Backspace icon key (48px) */
+    drawTile(272, r3y, 48, KB_ROW_H, NULL, ORANGE, 0, 0.5f, pressedId == KB_ACT_BKSP);
+    drawBkspIcon(296, r3y + KB_ROW_H / 2, RGB(0xFFFFFF), RGB(ORANGE));
+
+    /* Row 4: Bottom action bar */
+    float r4y = 4 * KB_ROW_H;
+    bool symActive = (kbPage == 2 || kbPage == 3);
+    bool accActive = (kbPage == 4 || kbPage == 5);
+    drawTile(0,   r4y, 44, KB_ROW_H, "Sym",   symActive ? ACCENT : SURFACE, 0, 0.46f, pressedId == KB_ACT_SYM);
+    drawTile(44,  r4y, 40, KB_ROW_H, "ÁÑ",    accActive ? ACCENT : SURFACE, 0, 0.46f, pressedId == KB_ACT_ACC);
+    drawTile(84,  r4y, 26, KB_ROW_H, ",",     SURFACE,                      0, 0.54f, pressedId == KB_ACT_COMMA);
+    drawTile(110, r4y, 96, KB_ROW_H, "Space", SURFACE,                      0, 0.46f, pressedId == KB_ACT_SPACE);
+    drawTile(206, r4y, 26, KB_ROW_H, ".",     SURFACE,                      0, 0.54f, pressedId == KB_ACT_DOT);
+    drawTile(232, r4y, 44, KB_ROW_H, NULL,    GREEN,                        0, 0.5f,  pressedId == KB_ACT_ENTER);
+    drawEnterIcon(254, r4y + KB_ROW_H / 2, RGB(0xFFFFFF));
+    drawTile(276, r4y, 44, KB_ROW_H, "Deck",  SURFACE_HI,                   0, 0.44f, false);
 }
 
 static void drawBottom(View view, const DeckButton *deck, int pressedId)
 {
-    if (view == VIEW_GAME) {
-        drawGame(pressedId);
-    } else if (view == VIEW_DECK) {
-        for (int i = 0; i < DECK_BUTTONS; i++) {
-            int row = i / DECK_COLS, col = i % DECK_COLS;
-            drawKey(col * CELL_W, deckRowY(row), CELL_W, deckRowY(row + 1) - deckRowY(row),
-                    deck[i].label, deck[i].rgb, pressedId == i);
-        }
-        shelf();
-        drawKey(0, BAR_Y, SCREEN_W / 2, BAR_H, "Trackpad", PANEL, false);
-        drawKey(SCREEN_W / 2, BAR_Y, SCREEN_W / 2, BAR_H, "Controller", 0x6CC04A, false);
-    } else {
-        drawPad(deck, pressedId);
-    }
+    if (view == VIEW_GAME) drawGame(pressedId);
+    else if (view == VIEW_KEYBOARD) drawKeyboard(pressedId);
+    else drawDeck(deck, pressedId);
 }
 
 static void drawTop(const char *title, const char *detail, const char *help, bool connected)
 {
-    background(400, 240);
+    C2D_DrawRectSolid(0, 0, SHAPE_Z, 400, 240, RGB(BG_DARK));
 
-    C2D_DrawRectSolid(0, 0, SHAPE_Z, 400, 44, RGB(PANEL));
+    C2D_DrawRectSolid(0, 0, SHAPE_Z, 400, 44, RGB(BAR_BG));
     C2D_DrawRectSolid(0, 44, SHAPE_Z, 400, 2, RGB(ACCENT));
     drawText("3DS TouchCentre", 200, 10, 0.8f, RGB(INK), 380);
 
-    surface(24, 66, 352, 106, 18, RGB(EDGE), RGB(PANEL));
+    roundRect(24, 66, 352, 106, 14, RGB(BORDER));
+    roundRect(25, 67, 350, 104, 13, RGB(SURFACE));
 
-    /* A status light beside the title: green when connected, orange otherwise. */
     C2D_Text measured;
     float width = textWidth(title, 0.75f, &measured);
     if (width > 290) width = 290;
-    unsigned int light = connected ? 0x6CC04A : 0xF59B23;
-    C2D_DrawCircleSolid(200 - width / 2 - 16, 100, SHAPE_Z, 8, RGB(mix(light, PANEL, 55)));
-    C2D_DrawCircleSolid(200 - width / 2 - 16, 100, SHAPE_Z, 5, RGB(light));
+    unsigned int light = connected ? GREEN : ORANGE;
+    C2D_DrawCircleSolid(200 - width / 2 - 16, 100, SHAPE_Z, 6, RGB(light));
     drawText(title, 200 + 4, 88, 0.75f, RGB(INK), 290);
     drawText(detail, 200, 130, 0.52f, RGB(MUTED), 330);
 
-    surface(12, 194, 376, 30, 15, RGB(EDGE), RGB(PANEL));
+    roundRect(12, 194, 376, 30, 12, RGB(BORDER));
+    roundRect(13, 195, 374, 28, 11, RGB(SURFACE));
     drawText(help, 200, 201, 0.47f, RGB(MUTED), 356);
 }
 
@@ -308,19 +514,70 @@ void uiDraw(const char *title, const char *detail, const char *help,
     C3D_FrameBegin(C3D_FRAME_SYNCDRAW);
     C2D_TextBufClear(textBuf);
 
-    C2D_TargetClear(top, RGB(SKY_TOP));
+    C2D_TargetClear(top, RGB(BG_DARK));
     C2D_SceneBegin(top);
     drawTop(title, detail, help, connected);
 
-    C2D_TargetClear(bottom, RGB(SKY_TOP));
+    C2D_TargetClear(bottom, RGB(BG_DARK));
     C2D_SceneBegin(bottom);
-    background(SCREEN_W, 240);
+    C2D_DrawRectSolid(0, 0, SHAPE_Z, SCREEN_W, 240, RGB(BG_DARK));
     if (connected) {
         drawBottom(view, deck, pressedId);
     } else {
-        surface(40, 86, 240, 66, 18, RGB(EDGE), RGB(PANEL));
+        roundRect(40, 86, 240, 66, 14, RGB(BORDER));
+        roundRect(41, 87, 238, 64, 13, RGB(SURFACE));
         drawText("Not connected", 160, 110, 0.6f, RGB(MUTED), 220);
     }
 
+    C3D_FrameEnd(0);
+}
+
+int uiHitTestPicker(int x, int y, int hostCount)
+{
+    (void)x;
+    if (y >= 200) return -2; /* Manual IP button */
+    if (y < 26) return -1;
+    int idx = (y - 26) / 42;
+    return (idx >= 0 && idx < hostCount) ? idx : -1;
+}
+
+void uiDrawPicker(const char *title, const char *detail, const char *help,
+                  const DiscoveredHost *hosts, int hostCount, int selected)
+{
+    C3D_FrameBegin(C3D_FRAME_SYNCDRAW);
+    C2D_TextBufClear(textBuf);
+
+    C2D_TargetClear(top, RGB(BG_DARK));
+    C2D_SceneBegin(top);
+    drawTop(title, detail, help, false);
+
+    C2D_TargetClear(bottom, RGB(BG_DARK));
+    C2D_SceneBegin(bottom);
+    C2D_DrawRectSolid(0, 0, SHAPE_Z, SCREEN_W, 240, RGB(BG_DARK));
+
+    drawText("DISCOVERED COMPUTERS", 160, 6, 0.44f, RGB(MUTED), 300);
+
+    if (hostCount == 0) {
+        roundRect(24, 72, 272, 64, 12, RGB(BORDER));
+        roundRect(25, 73, 270, 62, 11, RGB(SURFACE));
+        drawText("Searching local network...", 160, 96, 0.52f, RGB(MUTED), 250);
+    } else {
+        for (int i = 0; i < hostCount && i < MAX_HOSTS; i++) {
+            float y = 26 + i * 42;
+            bool sel = (i == selected);
+            roundRect(10, y, 300, 38, 8, RGB(sel ? ACCENT : BORDER));
+            roundRect(11, y + 1, 298, 36, 7, RGB(sel ? SURFACE_HI : SURFACE));
+
+            drawText(hosts[i].name, 130, y + 4, 0.50f, RGB(INK), 210);
+            drawText(hosts[i].host, 130, y + 21, 0.38f, RGB(MUTED), 210);
+
+            if (hosts[i].paired) {
+                roundRect(248, y + 10, 54, 18, 9, RGB(GREEN));
+                drawText("Paired", 275, y + 12, 0.38f, RGB(0xFFFFFF), 48);
+            }
+        }
+    }
+
+    drawTile(8, 200, 304, 36, "Enter IP address manually (X)", SURFACE, 0, 0.46f, false);
     C3D_FrameEnd(0);
 }

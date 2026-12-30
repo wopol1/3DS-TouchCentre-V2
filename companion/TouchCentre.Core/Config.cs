@@ -30,6 +30,14 @@ public sealed class PointerSettings
     public PointerSettings Clone() => (PointerSettings)MemberwiseClone();
 }
 
+public sealed class ControllerSettings
+{
+    public double StickDeadzone { get; set; } = 10.0;
+    public double GyroSensitivity { get; set; } = 1.0;
+
+    public ControllerSettings Clone() => (ControllerSettings)MemberwiseClone();
+}
+
 public sealed class DeckSlot
 {
     public string Label { get; set; } = "";
@@ -39,16 +47,33 @@ public sealed class DeckSlot
     public DeckSlot Clone() => new() { Label = Label, Color = Color, Action = Action.Clone() };
 }
 
+public sealed class DeckProfile
+{
+    public string Name { get; set; } = "";
+    public string AppMatch { get; set; } = "";
+    public List<DeckSlot> Deck { get; set; } = [];
+
+    public DeckProfile Clone() => new()
+    {
+        Name = Name,
+        AppMatch = AppMatch,
+        Deck = Deck.Select(s => s.Clone()).ToList(),
+    };
+}
+
 public sealed class AppConfig
 {
     public const int DeckSize = 12;
     public const int DefaultPort = 41830;
 
     public int Port { get; set; } = DefaultPort;
+    public string Theme { get; set; } = "System";
     public PointerSettings Pointer { get; set; } = new();
     public Dictionary<PhysicalButton, ActionBinding> Buttons { get; set; } = new();
     public Dictionary<PhysicalButton, PadControl> Gamepad { get; set; } = new();
     public List<DeckSlot> Deck { get; set; } = [];
+    public List<DeckProfile> Profiles { get; set; } = [];
+    public ControllerSettings Controller { get; set; } = new();
 
     public AppConfig Clone() => new()
     {
@@ -57,13 +82,34 @@ public sealed class AppConfig
         Buttons = Buttons.ToDictionary(p => p.Key, p => p.Value.Clone()),
         Deck = Deck.Select(s => s.Clone()).ToList(),
         Gamepad = new Dictionary<PhysicalButton, PadControl>(Gamepad),
+        Profiles = Profiles.Select(p => p.Clone()).ToList(),
+        Controller = Controller.Clone(),
+        Theme = Theme,
     };
+
+    public List<DeckSlot> ResolveDeck(string? appName)
+{
+    if (!string.IsNullOrWhiteSpace(appName))
+    {
+        foreach (var profile in Profiles)
+        {
+            if (!string.IsNullOrWhiteSpace(profile.AppMatch) &&
+                appName.Contains(profile.AppMatch, StringComparison.OrdinalIgnoreCase))
+                return profile.Deck;
+        }
+    }
+    return Deck;
+}
 
     /// <summary>Repairs anything missing from a hand-edited or older file.</summary>
     public AppConfig Normalize()
     {
+        if (Theme is not ("System" or "Light" or "Dark")) Theme = "System";
         if (Port is <= 0 or > 65535) Port = DefaultPort;
         Pointer ??= new PointerSettings();
+        Controller ??= new ControllerSettings();
+        Controller.StickDeadzone = Math.Clamp(Controller.StickDeadzone, 0, 40);
+        Controller.GyroSensitivity = Math.Clamp(Controller.GyroSensitivity, 0.2, 2.5);
         Buttons ??= new Dictionary<PhysicalButton, ActionBinding>();
         Deck ??= [];
         Gamepad ??= new Dictionary<PhysicalButton, PadControl>();
@@ -75,17 +121,30 @@ public sealed class AppConfig
             else binding.Value ??= "";
         }
 
-        while (Deck.Count < DeckSize) Deck.Add(new DeckSlot());
-        if (Deck.Count > DeckSize) Deck.RemoveRange(DeckSize, Deck.Count - DeckSize);
-        for (var i = 0; i < Deck.Count; i++)
+        static void NormalizeDeck(List<DeckSlot> slots)
         {
-            Deck[i] ??= new DeckSlot();
-            Deck[i].Label ??= "";
-            Deck[i].Color ??= "#FFFFFF";
-            // Configs saved before the redesign move to the matching new colour.
-            if (RetiredColors.TryGetValue(Deck[i].Color, out var replacement)) Deck[i].Color = replacement;
-            Deck[i].Action ??= new ActionBinding();
-            Deck[i].Action.Value ??= "";
+            while (slots.Count < DeckSize) slots.Add(new DeckSlot());
+            if (slots.Count > DeckSize) slots.RemoveRange(DeckSize, slots.Count - DeckSize);
+            for (var i = 0; i < slots.Count; i++)
+            {
+                slots[i] ??= new DeckSlot();
+                slots[i].Label ??= "";
+                slots[i].Color ??= "#FFFFFF";
+                // Configs saved before the redesign move to the matching new colour.
+                if (RetiredColors.TryGetValue(slots[i].Color, out var replacement)) slots[i].Color = replacement;
+                slots[i].Action ??= new ActionBinding();
+                slots[i].Action.Value ??= "";
+            }
+        }
+
+        NormalizeDeck(Deck);
+        Profiles ??= [];
+        foreach (var profile in Profiles)
+        {
+            profile.Name ??= "Profile";
+            profile.AppMatch ??= "";
+            profile.Deck ??= [];
+            NormalizeDeck(profile.Deck);
         }
 
         return this;

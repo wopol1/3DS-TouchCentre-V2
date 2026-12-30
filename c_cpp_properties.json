@@ -1,0 +1,20 @@
+{
+    "configurations": [
+        {
+            "name": "3DS",
+            "includePath": [
+                "${workspaceFolder}/3ds/source/**",
+                "/opt/devkitpro/libctru/include",
+                "/opt/devkitpro/portlibs/3ds/include"
+            ],
+            "defines": [
+                "__3DS__",
+                "ARM11"
+            ],
+            "compilerPath": "/opt/devkitpro/devkitARM/bin/arm-none-eabi-gcc",
+            "cStandard": "c11",
+            "intelliSenseMode": "gcc-arm"
+        }
+    ],
+    "version": 4
+}

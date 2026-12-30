@@ -7,7 +7,7 @@
 #define TC_PORT 41830
 #define TC_HOST_MAX 64
 #define TC_NAME_MAX 64
-#define TC_LINE_MAX 256
+#define TC_LINE_MAX 512
 
 typedef struct {
     int fd;
@@ -26,7 +26,7 @@ void netExit(void);
 /* LAN discovery. */
 int discoveryOpen(void);
 void discoverySend(int fd);
-bool discoveryReceive(int fd, char *host, size_t hostSize, int *port);
+bool discoveryReceive(int fd, char *host, size_t hostSize, int *port, char *name, size_t nameSize);
 void discoveryClose(int *fd);
 
 /* Line-based TCP connection, non-blocking once established. */

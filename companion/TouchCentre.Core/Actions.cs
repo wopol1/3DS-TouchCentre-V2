@@ -8,6 +8,8 @@ public enum ActionType
     Macro,
     Text,
     Open,
+    Command,
+    ToggleTheme,
 }
 
 public enum MouseButton
@@ -43,6 +45,8 @@ public sealed class ActionBinding
                 return Core.Macro.TryParse(Value, out _, out var macroError) ? null : macroError;
             case ActionType.Open:
                 return string.IsNullOrWhiteSpace(Value) ? "Enter a file, app or URL" : null;
+            case ActionType.Command:
+                return string.IsNullOrWhiteSpace(Value) ? "Enter a shell command or script" : null;
             default:
                 return null;
         }
@@ -62,6 +66,8 @@ public sealed record WaitStep(int Milliseconds) : MacroStep;
 public sealed record ClickStep(MouseButton Button) : MacroStep;
 
 public sealed record OpenStep(string Target) : MacroStep;
+
+public sealed record CommandStep(string Command) : MacroStep;
 
 /// <summary>
 /// One step per line: a chord (ctrl+c), "text ...", "wait 200", "click left",
@@ -109,6 +115,10 @@ public static class Macro
                 case "open":
                     if (rest.Trim().Length > 0) steps.Add(new OpenStep(rest.Trim()));
                     else problem = "open needs a file, app or URL";
+                    break;
+                case "run":
+                    if (rest.Trim().Length > 0) steps.Add(new CommandStep(rest.Trim()));
+                    else problem = "run needs a command";
                     break;
                 default:
                     if (KeyNames.TryParseChord(line.Trim(), out var keys, out var chordError)) steps.Add(new ChordStep(keys));

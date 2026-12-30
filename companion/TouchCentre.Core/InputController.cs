@@ -1,4 +1,5 @@
 using System.Threading.Channels;
+using System.Diagnostics;
 
 namespace TouchCentre.Core;
 
@@ -51,11 +52,15 @@ public sealed class InputController : IAsyncDisposable
     private AppConfig _config;
     private readonly IGamepad? _gamepad;
     private bool _gamepadMode;
+    
     private uint _padTouch;
     private (int X, int Y) _touchStick;
     private GamepadState _lastPadState;
+    private float _accelX, _accelY, _accelZ, _gyroPitch, _gyroYaw, _gyroRoll;
+    private float _gyroBiasPitch, _gyroBiasYaw, _gyroBiasRoll;
 
     public event Action<bool>? GamepadModeChanged;
+    public event Action? ToggleThemeRequested;
 
     // Reference counted, so two bindings holding the same key do not release each other early.
     private readonly Dictionary<Key, int> _keys = new();
@@ -151,6 +156,53 @@ public sealed class InputController : IAsyncDisposable
         }
     }
 
+    /// <summary>Types a string sent from the 3DS software keyboard.</summary>
+    public void TypeText(string text)
+    {
+        if (string.IsNullOrEmpty(text)) return;
+        _macros.Writer.TryWrite([new TextStep(text)]);
+    }
+
+    /// <summary>Presses and releases a named key or chord (e.g. "backspace", "enter").</summary>
+    public void TapChord(string chord)
+    {
+        if (KeyNames.TryParseChord(chord, out var keys, out _))
+            _macros.Writer.TryWrite([new ChordStep(keys)]);
+    }
+
+    /// <summary>Accelerometer (g) and gyroscope (deg/s) readings from the 3DS.</summary>
+    public void Motion(float accelX, float accelY, float accelZ, float gyroPitch, float gyroYaw, float gyroRoll)
+    {
+        lock (_gate)
+        {
+            _accelX = accelX;
+            _accelY = accelY;
+            _accelZ = accelZ;
+            _gyroPitch = gyroPitch;
+            _gyroYaw = gyroYaw;
+            _gyroRoll = gyroRoll;
+            SubmitPad();
+        }
+    }
+
+    /// <summary>Captures the current gyro reading as zero to cancel drift.</summary>
+    public void CalibrateGyro()
+    {
+        lock (_gate)
+        {
+            _gyroBiasPitch = _gyroPitch;
+            _gyroBiasYaw = _gyroYaw;
+            _gyroBiasRoll = _gyroRoll;
+            SubmitPad();
+        }
+    }
+
+    private static (int X, int Y) ApplyRadialDeadzone(int x, int y, double deadzone)
+    {
+        if (deadzone <= 0) return (x, y);
+        return x * x + y * y < deadzone * deadzone ? (0, 0) : (x, y);
+    }
+
     private void SubmitPad()
     {
         if (!_gamepadMode) return;
@@ -160,10 +212,24 @@ public sealed class InputController : IAsyncDisposable
         for (var i = 0; i < GamepadMapping.TouchButtons.Length; i++)
             if ((_padTouch & (1u << i)) != 0) held.Add(GamepadMapping.TouchButtons[i]);
 
+        var dz = _config.Controller.StickDeadzone;
+        var (lx, ly) = ApplyRadialDeadzone(_circleX, _circleY, dz);
+        var (rx, ry) = ApplyRadialDeadzone(_cstickX, _cstickY, dz);
+
         var right = _touchStick != default
             ? GamepadMapping.Axis(_touchStick.X, _touchStick.Y, TouchStickMax)
-            : GamepadMapping.Axis(_cstickX, _cstickY, CircleMax);
-        var state = GamepadMapping.Compose(held, GamepadMapping.Axis(_circleX, _circleY, CircleMax), right);
+            : GamepadMapping.Axis(rx, ry, CircleMax);
+
+        var gyroScale = (float)_config.Controller.GyroSensitivity;
+        var state = GamepadMapping.Compose(held, GamepadMapping.Axis(lx, ly, CircleMax), right) with
+        {
+            AccelX = _accelX,
+            AccelY = _accelY,
+            AccelZ = _accelZ,
+            GyroPitch = (_gyroPitch - _gyroBiasPitch) * gyroScale,
+            GyroYaw = (_gyroYaw - _gyroBiasYaw) * gyroScale,
+            GyroRoll = (_gyroRoll - _gyroBiasRoll) * gyroScale,
+        };
         if (state == _lastPadState) return;
         _lastPadState = state;
         _gamepad!.Submit(state);
@@ -324,6 +390,12 @@ public sealed class InputController : IAsyncDisposable
                 break;
             case ActionType.Open:
                 _macros.Writer.TryWrite([new OpenStep(binding.Value.Trim())]);
+                break;
+            case ActionType.Command:
+                _macros.Writer.TryWrite([new CommandStep(binding.Value.Trim())]);
+                break;
+            case ActionType.ToggleTheme:
+                ToggleThemeRequested?.Invoke();
                 break;
         }
     }
@@ -493,6 +565,9 @@ public sealed class InputController : IAsyncDisposable
             case OpenStep open:
                 _injector.Open(open.Target);
                 return;
+            case CommandStep cmd:
+                RunCommand(cmd.Command);
+                return;
         }
 
         lock (_gate)
@@ -523,6 +598,16 @@ public sealed class InputController : IAsyncDisposable
 
         // Give the focused app a moment to keep up between steps.
         await Task.Delay(15, cancel);
+    }
+
+    private static void RunCommand(string command)
+    {
+        var psi = OperatingSystem.IsWindows()
+            ? new ProcessStartInfo("cmd.exe", $"/c {command}")
+            : new ProcessStartInfo("/bin/zsh") { ArgumentList = { "-c", command } };
+        psi.UseShellExecute = false;
+        psi.CreateNoWindow = true;
+        Process.Start(psi);
     }
 
     // ----- Lifetime -----
@@ -557,6 +642,7 @@ public sealed class InputController : IAsyncDisposable
             _area = '\0';
             _dragging = _dragCandidate = false;
             _circleX = _circleY = _cstickX = _cstickY = 0;
+            _accelX = _accelY = _accelZ = _gyroPitch = _gyroYaw = _gyroRoll = 0;
         }
 
         if (leftGamepad) GamepadModeChanged?.Invoke(false);
