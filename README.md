@@ -8,11 +8,11 @@ Use a Nintendo 3DS or 2DS as an encrypted Wi-Fi macro deck, live keyboard, and m
 
 ![The companion app](docs/screenshot-pc.png)
 
-<details><summary>The console screens (rendered preview)</summary>
+The console screens (rendered preview)
 
-![Console screens](docs/screens-2ds.png)
+![Console screens](docs/consoleScreensPreview.png)
 
-</details>
+
 
 - `3ds/`: the homebrew app (C, libctru, citro2d)
 - `companion/`: the desktop app (.NET, Avalonia)
