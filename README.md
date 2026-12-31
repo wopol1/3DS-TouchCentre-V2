@@ -8,7 +8,7 @@ Use a Nintendo 3DS or 2DS as an encrypted Wi-Fi macro deck, live keyboard, and m
 
 ![The companion app](docs/screenshot-pc.png)
 
-The console screens (rendered preview)
+The console screens 
 
 ![Console screens](docs/consoleScreensPreview.png)
 
